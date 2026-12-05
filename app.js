@@ -1,0 +1,573 @@
+(() => {
+  const STORAGE_KEY = "zachetka_calculator_v1";
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 52; // 326.7256...
+
+  const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
+  const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+  const fmt = (num) => round2(num).toFixed(2);
+
+  function createSubject(name = "Новый предмет") {
+    return {
+      id: "subj_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
+      name: name.trim() || "Новый предмет",
+      missed: 0,
+      late: 0,
+      classGrades: [],
+      moduleGrades: [],
+      exam: null,
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.subjects) && parsed.subjects.length > 0) {
+          return {
+            subjects: parsed.subjects,
+            activeId: parsed.activeId || parsed.subjects[0].id,
+            theme: parsed.theme === "dark" ? "dark" : "light",
+            customTarget: Number.isFinite(parsed.customTarget) ? clamp(parsed.customTarget, 0, 100) : 80,
+          };
+        }
+      }
+    } catch {
+      // Ignore storage errors and fall back to defaults
+    }
+
+    const defaultSubj = createSubject("Математический анализ");
+    return {
+      subjects: [defaultSubj],
+      activeId: defaultSubj.id,
+      theme: "light",
+      customTarget: 80,
+    };
+  }
+
+  let state = loadState();
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+
+  function getActiveSubject() {
+    let found = state.subjects.find((s) => s.id === state.activeId);
+    if (!found) {
+      found = state.subjects[0];
+      state.activeId = found.id;
+    }
+    return found;
+  }
+
+  function calcScores(subj) {
+    const missed = Math.max(0, Math.floor(Number(subj.missed) || 0));
+    const late = Math.max(0, Math.floor(Number(subj.late) || 0));
+    const attendanceRaw = Math.max(0, 100 - missed * 10 - late * 5);
+    const attendanceWeighted = attendanceRaw * 0.1;
+
+    const classGrades = Array.isArray(subj.classGrades) ? subj.classGrades : [];
+    const classesAvg =
+      classGrades.length > 0
+        ? classGrades.reduce((sum, g) => sum + clamp(Number(g) || 0, 0, 10), 0) / classGrades.length
+        : 0;
+    const classesWeighted = classesAvg;
+
+    const moduleGrades = Array.isArray(subj.moduleGrades) ? subj.moduleGrades : [];
+    const modulesAvg =
+      moduleGrades.length > 0
+        ? moduleGrades.reduce((sum, g) => sum + g, 0) / moduleGrades.length
+        : 0;
+    const modulesWeighted = modulesAvg * 0.35;
+
+    const examRaw = subj.exam !== null && subj.exam !== "" && Number.isFinite(Number(subj.exam))
+      ? clamp(Number(subj.exam), 0, 100)
+      : null;
+    const examWeighted = (examRaw ?? 0) * 0.45;
+
+    const preExam = attendanceWeighted + classesWeighted + modulesWeighted;
+    const total = preExam + examWeighted;
+    const maxPossible = preExam + 45;
+
+    return {
+      missed,
+      late,
+      attendanceRaw,
+      attendanceWeighted,
+      classesAvg,
+      classesWeighted,
+      modulesAvg,
+      modulesWeighted,
+      examRaw,
+      examWeighted,
+      preExam,
+      total,
+      maxPossible,
+    };
+  }
+
+  // DOM Elements
+  const els = {
+    themeToggle: document.getElementById("themeToggle"),
+    overallAverage: document.getElementById("overallAverage"),
+    addSubjectBtn: document.getElementById("addSubjectBtn"),
+    addSubjectForm: document.getElementById("addSubjectForm"),
+    newSubjectName: document.getElementById("newSubjectName"),
+    cancelAddSubject: document.getElementById("cancelAddSubject"),
+    subjectList: document.getElementById("subjectList"),
+
+    subjectNameInput: document.getElementById("subjectNameInput"),
+    resetSubjectBtn: document.getElementById("resetSubjectBtn"),
+    deleteSubjectBtn: document.getElementById("deleteSubjectBtn"),
+
+    totalScoreRing: document.getElementById("totalScoreRing"),
+    totalScoreValue: document.getElementById("totalScoreValue"),
+    preExamScore: document.getElementById("preExamScore"),
+    preExamBar: document.getElementById("preExamBar"),
+    examContribution: document.getElementById("examContribution"),
+    examContribBar: document.getElementById("examContribBar"),
+    maxPossibleScore: document.getElementById("maxPossibleScore"),
+
+    segAttendance: document.getElementById("segAttendance"),
+    segClasses: document.getElementById("segClasses"),
+    segModules: document.getElementById("segModules"),
+    segExam: document.getElementById("segExam"),
+    legAttendance: document.getElementById("legAttendance"),
+    legClasses: document.getElementById("legClasses"),
+    legModules: document.getElementById("legModules"),
+    legExam: document.getElementById("legExam"),
+
+    attendanceRawScore: document.getElementById("attendanceRawScore"),
+    missedMinus: document.getElementById("missedMinus"),
+    missedInput: document.getElementById("missedInput"),
+    missedPlus: document.getElementById("missedPlus"),
+    lateMinus: document.getElementById("lateMinus"),
+    lateInput: document.getElementById("lateInput"),
+    latePlus: document.getElementById("latePlus"),
+    attendanceWeighted: document.getElementById("attendanceWeighted"),
+
+    classesAvgScore: document.getElementById("classesAvgScore"),
+    classGradeForm: document.getElementById("classGradeForm"),
+    classGradeInput: document.getElementById("classGradeInput"),
+    classGradesList: document.getElementById("classGradesList"),
+    classesWeighted: document.getElementById("classesWeighted"),
+
+    modulesAvgScore: document.getElementById("modulesAvgScore"),
+    moduleGradeForm: document.getElementById("moduleGradeForm"),
+    moduleGradeInput: document.getElementById("moduleGradeInput"),
+    moduleGradesList: document.getElementById("moduleGradesList"),
+    modulesWeighted: document.getElementById("modulesWeighted"),
+
+    examRawScore: document.getElementById("examRawScore"),
+    examInput: document.getElementById("examInput"),
+    clearExamBtn: document.getElementById("clearExamBtn"),
+    examSlider: document.getElementById("examSlider"),
+    examWeighted: document.getElementById("examWeighted"),
+
+    plannerPreExam: document.getElementById("plannerPreExam"),
+    customTargetInput: document.getElementById("customTargetInput"),
+    targetsGrid: document.getElementById("targetsGrid"),
+  };
+
+  function applyTheme() {
+    document.documentElement.setAttribute("data-theme", state.theme);
+  }
+
+  function renderSubjectsList() {
+    els.subjectList.innerHTML = "";
+    let totalAll = 0;
+
+    state.subjects.forEach((subj) => {
+      const scores = calcScores(subj);
+      totalAll += scores.total;
+
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "subject-item" + (subj.id === state.activeId ? " active" : "");
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "subject-item-name";
+      nameSpan.textContent = subj.name;
+
+      const scoreSpan = document.createElement("span");
+      scoreSpan.className = "subject-item-score";
+      scoreSpan.textContent = fmt(scores.total);
+
+      btn.appendChild(nameSpan);
+      btn.appendChild(scoreSpan);
+      btn.addEventListener("click", () => {
+        state.activeId = subj.id;
+        saveState();
+        render();
+      });
+
+      li.appendChild(btn);
+      els.subjectList.appendChild(li);
+    });
+
+    const avgAll = state.subjects.length > 0 ? totalAll / state.subjects.length : 0;
+    els.overallAverage.textContent = fmt(avgAll);
+  }
+
+  function renderChips(container, grades, onRemove) {
+    container.innerHTML = "";
+    if (grades.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "chips-empty";
+      empty.textContent = "Пока нет оценок";
+      container.appendChild(empty);
+      return;
+    }
+
+    grades.forEach((grade, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "grade-chip";
+
+      const val = document.createElement("span");
+      val.textContent = Number.isInteger(grade) ? String(grade) : grade.toFixed(1);
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "chip-remove";
+      removeBtn.setAttribute("aria-label", `Удалить оценку ${grade}`);
+      removeBtn.textContent = "×";
+      removeBtn.addEventListener("click", () => onRemove(idx));
+
+      chip.appendChild(val);
+      chip.appendChild(removeBtn);
+      container.appendChild(chip);
+    });
+  }
+
+  function renderTargets(preExam) {
+    const presets = [
+      { label: "Цель 70 баллов", target: 70 },
+      { label: "Цель 80 баллов", target: 80 },
+      { label: "Цель 90 баллов", target: 90 },
+      { label: `Своя цель (${state.customTarget})`, target: state.customTarget },
+    ];
+
+    els.targetsGrid.innerHTML = "";
+    presets.forEach(({ label, target }) => {
+      const needed = (target - preExam) / 0.45;
+      const box = document.createElement("div");
+      box.className = "target-box";
+
+      const title = document.createElement("span");
+      title.className = "target-title";
+      title.textContent = label;
+
+      const neededEl = document.createElement("span");
+      neededEl.className = "target-needed";
+
+      const statusEl = document.createElement("span");
+      statusEl.className = "target-status";
+
+      if (needed <= 0) {
+        box.classList.add("achieved");
+        neededEl.textContent = "0 баллов";
+        statusEl.textContent = "Цель уже достигнута до экзамена";
+      } else if (needed > 100) {
+        box.classList.add("impossible");
+        neededEl.textContent = "Недостижимо";
+        statusEl.textContent = `Макс. возможный итог: ${fmt(preExam + 45)}`;
+      } else {
+        neededEl.textContent = `${round2(needed).toFixed(1)} из 100`;
+        statusEl.textContent = `Нужно на экзамене для итога ${target}`;
+      }
+
+      box.appendChild(title);
+      box.appendChild(neededEl);
+      box.appendChild(statusEl);
+      els.targetsGrid.appendChild(box);
+    });
+  }
+
+  function renderActiveSubject() {
+    const subj = getActiveSubject();
+    const s = calcScores(subj);
+
+    els.subjectNameInput.value = subj.name;
+
+    // Ring & Hero
+    els.totalScoreValue.textContent = fmt(s.total);
+    const offset = RING_CIRCUMFERENCE * (1 - clamp(s.total, 0, 100) / 100);
+    els.totalScoreRing.style.strokeDashoffset = String(offset);
+
+    els.preExamScore.innerHTML = `${fmt(s.preExam)} <small>/ 55</small>`;
+    els.preExamBar.style.width = `${clamp((s.preExam / 55) * 100, 0, 100)}%`;
+
+    els.examContribution.innerHTML = `${fmt(s.examWeighted)} <small>/ 45</small>`;
+    els.examContribBar.style.width = `${clamp((s.examWeighted / 45) * 100, 0, 100)}%`;
+
+    els.maxPossibleScore.innerHTML = `${fmt(s.maxPossible)} <small>/ 100</small>`;
+
+    // Breakdown strip
+    els.segAttendance.style.width = `${s.attendanceWeighted}%`;
+    els.segClasses.style.width = `${s.classesWeighted}%`;
+    els.segModules.style.width = `${s.modulesWeighted}%`;
+    els.segExam.style.width = `${s.examWeighted}%`;
+
+    els.legAttendance.textContent = fmt(s.attendanceWeighted);
+    els.legClasses.textContent = fmt(s.classesWeighted);
+    els.legModules.textContent = fmt(s.modulesWeighted);
+    els.legExam.textContent = fmt(s.examWeighted);
+
+    // 1. Attendance
+    els.attendanceRawScore.textContent = `${s.attendanceRaw} / 100`;
+    els.missedInput.value = String(s.missed);
+    els.lateInput.value = String(s.late);
+    els.attendanceWeighted.textContent = `${fmt(s.attendanceWeighted)} / 10`;
+
+    // 2. Class grades
+    els.classesAvgScore.textContent = `${fmt(s.classesAvg)} / 10`;
+    els.classesWeighted.textContent = `${fmt(s.classesWeighted)} / 10`;
+    renderChips(els.classGradesList, subj.classGrades, (idx) => {
+      subj.classGrades.splice(idx, 1);
+      saveState();
+      render();
+    });
+
+    // 3. Modules
+    els.modulesAvgScore.textContent = `${fmt(s.modulesAvg)} / 100`;
+    els.modulesWeighted.textContent = `${fmt(s.modulesWeighted)} / 35`;
+    renderChips(els.moduleGradesList, subj.moduleGrades, (idx) => {
+      subj.moduleGrades.splice(idx, 1);
+      saveState();
+      render();
+    });
+
+    // 4. Exam
+    els.examRawScore.textContent = s.examRaw !== null ? `${round2(s.examRaw)} / 100` : "— / 100";
+    if (document.activeElement !== els.examInput) {
+      els.examInput.value = s.examRaw !== null ? String(s.examRaw) : "";
+    }
+    els.examSlider.value = s.examRaw !== null ? String(Math.round(s.examRaw)) : "0";
+    els.examWeighted.textContent = `${fmt(s.examWeighted)} / 45`;
+
+    // Planner
+    els.plannerPreExam.textContent = fmt(s.preExam);
+    els.customTargetInput.value = String(state.customTarget);
+    renderTargets(s.preExam);
+  }
+
+  function render() {
+    applyTheme();
+    renderSubjectsList();
+    renderActiveSubject();
+  }
+
+  // Event Listeners
+  els.themeToggle.addEventListener("click", () => {
+    state.theme = state.theme === "light" ? "dark" : "light";
+    saveState();
+    applyTheme();
+  });
+
+  els.addSubjectBtn.addEventListener("click", () => {
+    els.addSubjectForm.classList.remove("hidden");
+    els.newSubjectName.value = "";
+    els.newSubjectName.focus();
+  });
+
+  els.cancelAddSubject.addEventListener("click", () => {
+    els.addSubjectForm.classList.add("hidden");
+  });
+
+  els.addSubjectForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = els.newSubjectName.value.trim();
+    if (!name) return;
+    const subj = createSubject(name);
+    state.subjects.push(subj);
+    state.activeId = subj.id;
+    els.addSubjectForm.classList.add("hidden");
+    saveState();
+    render();
+  });
+
+  els.subjectNameInput.addEventListener("input", () => {
+    const subj = getActiveSubject();
+    subj.name = els.subjectNameInput.value;
+    saveState();
+    renderSubjectsList();
+  });
+
+  els.subjectNameInput.addEventListener("blur", () => {
+    const subj = getActiveSubject();
+    if (!subj.name.trim()) {
+      subj.name = "Без названия";
+      saveState();
+      render();
+    }
+  });
+
+  els.resetSubjectBtn.addEventListener("click", () => {
+    const subj = getActiveSubject();
+    subj.missed = 0;
+    subj.late = 0;
+    subj.classGrades = [];
+    subj.moduleGrades = [];
+    subj.exam = null;
+    saveState();
+    render();
+  });
+
+  els.deleteSubjectBtn.addEventListener("click", () => {
+    if (state.subjects.length <= 1) {
+      const subj = getActiveSubject();
+      subj.name = "Новый предмет";
+      subj.missed = 0;
+      subj.late = 0;
+      subj.classGrades = [];
+      subj.moduleGrades = [];
+      subj.exam = null;
+      saveState();
+      render();
+      return;
+    }
+    state.subjects = state.subjects.filter((s) => s.id !== state.activeId);
+    state.activeId = state.subjects[0].id;
+    saveState();
+    render();
+  });
+
+  // Attendance controls
+  function bindStepper(minusEl, plusEl, inputEl, field) {
+    minusEl.addEventListener("click", () => {
+      const subj = getActiveSubject();
+      subj[field] = Math.max(0, (subj[field] || 0) - 1);
+      saveState();
+      render();
+    });
+
+    plusEl.addEventListener("click", () => {
+      const subj = getActiveSubject();
+      subj[field] = Math.min(50, (subj[field] || 0) + 1);
+      saveState();
+      render();
+    });
+
+    inputEl.addEventListener("input", () => {
+      const subj = getActiveSubject();
+      const val = parseInt(inputEl.value, 10);
+      subj[field] = Number.isFinite(val) ? clamp(val, 0, 50) : 0;
+      saveState();
+      render();
+    });
+  }
+
+  bindStepper(els.missedMinus, els.missedPlus, els.missedInput, "missed");
+  bindStepper(els.lateMinus, els.latePlus, els.lateInput, "late");
+
+  // Class grades
+  els.classGradeForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = parseFloat(els.classGradeInput.value);
+    if (!Number.isFinite(val)) return;
+    const subj = getActiveSubject();
+    subj.classGrades.push(round2(clamp(val, 0, 10)));
+    els.classGradeInput.value = "";
+    els.classGradeInput.focus();
+    saveState();
+    render();
+  });
+
+  // Module grades
+  els.moduleGradeForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = parseFloat(els.moduleGradeInput.value);
+    if (!Number.isFinite(val)) return;
+    const subj = getActiveSubject();
+    subj.moduleGrades.push(round2(clamp(val, 0, 100)));
+    els.moduleGradeInput.value = "";
+    els.moduleGradeInput.focus();
+    saveState();
+    render();
+  });
+
+  // Exam controls
+  els.examInput.addEventListener("input", () => {
+    const subj = getActiveSubject();
+    const raw = els.examInput.value.trim();
+    if (raw === "") {
+      subj.exam = null;
+    } else {
+      const val = parseFloat(raw);
+      subj.exam = Number.isFinite(val) ? round2(clamp(val, 0, 100)) : null;
+    }
+    saveState();
+    render();
+  });
+
+  els.examSlider.addEventListener("input", () => {
+    const subj = getActiveSubject();
+    subj.exam = Number(els.examSlider.value);
+    els.examInput.value = String(subj.exam);
+    saveState();
+    render();
+  });
+
+  els.clearExamBtn.addEventListener("click", () => {
+    const subj = getActiveSubject();
+    subj.exam = null;
+    els.examInput.value = "";
+    saveState();
+    render();
+  });
+
+  // Custom target
+  els.customTargetInput.addEventListener("input", () => {
+    const val = parseFloat(els.customTargetInput.value);
+    if (Number.isFinite(val)) {
+      state.customTarget = round2(clamp(val, 0, 100));
+      saveState();
+      const s = calcScores(getActiveSubject());
+      renderTargets(s.preExam);
+    }
+  });
+
+  render();
+
+  // PWA: Service Worker & Install Prompt
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        // Ignore registration errors when opened via file://
+      });
+    });
+  }
+
+  let deferredInstallPrompt = null;
+  const installAppBtn = document.getElementById("installAppBtn");
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installAppBtn) {
+      installAppBtn.classList.remove("hidden");
+    }
+  });
+
+  if (installAppBtn) {
+    installAppBtn.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installAppBtn.classList.add("hidden");
+    });
+  }
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (installAppBtn) {
+      installAppBtn.classList.add("hidden");
+    }
+  });
+})();

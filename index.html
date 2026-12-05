@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>Калькулятор балла в зачетке</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            <path d="M9 10h6" />
+            <path d="M12 7v6" />
+          </svg>
+        </div>
+        <div>
+          <h1>Калькулятор зачетки</h1>
+          <p class="subtitle">10% посещаемость · 10% пары · 35% модули · 45% экзамен</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-primary btn-sm hidden" id="installAppBtn">Установить</button>
+        <div class="overall-pill" title="Средний балл по всем предметам">
+          <span class="overall-label">Средний по предметам</span>
+          <span class="overall-value" id="overallAverage">0.00</span>
+        </div>
+        <button type="button" class="icon-btn" id="themeToggle" title="Переключить тему" aria-label="Переключить тему">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-grid">
+      <!-- Sidebar: Subjects -->
+      <aside class="sidebar card">
+        <div class="sidebar-header">
+          <h2>Предметы</h2>
+          <button type="button" class="btn btn-primary btn-sm" id="addSubjectBtn">+ Добавить</button>
+        </div>
+
+        <form class="add-subject-form hidden" id="addSubjectForm">
+          <input
+            type="text"
+            id="newSubjectName"
+            placeholder="Название предмета..."
+            maxlength="50"
+            autocomplete="off"
+            required
+          />
+          <div class="form-row">
+            <button type="submit" class="btn btn-primary btn-sm">Создать</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="cancelAddSubject">Отмена</button>
+          </div>
+        </form>
+
+        <ul class="subject-list" id="subjectList" aria-label="Список предметов"></ul>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-panel">
+        <!-- Subject Header & Summary Hero -->
+        <section class="hero-card card">
+          <div class="hero-top">
+            <div class="subject-title-wrap">
+              <input
+                type="text"
+                id="subjectNameInput"
+                class="subject-title-input"
+                aria-label="Название текущего предмета"
+                maxlength="60"
+              />
+              <span class="edit-hint">Нажмите, чтобы переименовать</span>
+            </div>
+            <div class="hero-controls">
+              <button type="button" class="btn btn-ghost btn-sm" id="resetSubjectBtn" title="Сбросить оценки по предмету">Сбросить</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="deleteSubjectBtn" title="Удалить предмет">Удалить</button>
+            </div>
+          </div>
+
+          <div class="score-overview">
+            <div class="score-ring-wrap">
+              <svg class="score-ring" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="ring-bg" cx="60" cy="60" r="52" />
+                <circle class="ring-progress" id="totalScoreRing" cx="60" cy="60" r="52" />
+              </svg>
+              <div class="score-ring-text">
+                <span class="score-number" id="totalScoreValue">0.00</span>
+                <span class="score-max">из 100</span>
+              </div>
+            </div>
+
+            <div class="score-stats">
+              <div class="stat-box">
+                <span class="stat-label">Накоплено до экзамена</span>
+                <span class="stat-value" id="preExamScore">0.00 <small>/ 55</small></span>
+                <div class="mini-bar"><div class="mini-bar-fill" id="preExamBar"></div></div>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Вклад экзамена (45%)</span>
+                <span class="stat-value" id="examContribution">0.00 <small>/ 45</small></span>
+                <div class="mini-bar"><div class="mini-bar-fill accent" id="examContribBar"></div></div>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">Максимум с экзаменом 100</span>
+                <span class="stat-value" id="maxPossibleScore">45.00 <small>/ 100</small></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Breakdown Bar -->
+          <div class="breakdown-strip" aria-label="Вклад компонентов в итоговый балл">
+            <div class="strip-segment seg-attendance" id="segAttendance" title="Посещаемость"></div>
+            <div class="strip-segment seg-classes" id="segClasses" title="Оценки на парах"></div>
+            <div class="strip-segment seg-modules" id="segModules" title="Модули"></div>
+            <div class="strip-segment seg-exam" id="segExam" title="Экзамен"></div>
+          </div>
+          <div class="breakdown-legend">
+            <span><i class="dot dot-attendance"></i> Посещаемость: <strong id="legAttendance">0.00</strong>/10</span>
+            <span><i class="dot dot-classes"></i> Оценки: <strong id="legClasses">0.00</strong>/10</span>
+            <span><i class="dot dot-modules"></i> Модули: <strong id="legModules">0.00</strong>/35</span>
+            <span><i class="dot dot-exam"></i> Экзамен: <strong id="legExam">0.00</strong>/45</span>
+          </div>
+        </section>
+
+        <!-- 4 Component Cards -->
+        <div class="components-grid">
+          <!-- 1. Attendance (10%) -->
+          <section class="card comp-card">
+            <div class="comp-header">
+              <div>
+                <span class="badge badge-attendance">10%</span>
+                <h3>Посещаемость</h3>
+              </div>
+              <span class="comp-score" id="attendanceRawScore">100 / 100</span>
+            </div>
+            <p class="comp-desc">Каждый пропуск снимает 10 баллов, опоздание — 5 баллов из 100 возможных.</p>
+
+            <div class="stepper-row">
+              <span class="stepper-label">Пропущено занятий:</span>
+              <div class="stepper">
+                <button type="button" class="stepper-btn" id="missedMinus" aria-label="Уменьшить пропуски">−</button>
+                <input type="number" id="missedInput" min="0" max="50" step="1" value="0" aria-label="Количество пропусков" />
+                <button type="button" class="stepper-btn" id="missedPlus" aria-label="Увеличить пропуски">+</button>
+              </div>
+            </div>
+            <div class="stepper-row">
+              <span class="stepper-label">Опозданий:</span>
+              <div class="stepper">
+                <button type="button" class="stepper-btn" id="lateMinus" aria-label="Уменьшить опоздания">−</button>
+                <input type="number" id="lateInput" min="0" max="50" step="1" value="0" aria-label="Количество опозданий" />
+                <button type="button" class="stepper-btn" id="latePlus" aria-label="Увеличить опоздания">+</button>
+              </div>
+            </div>
+            <div class="comp-footer">
+              <span>Вклад в зачетку:</span>
+              <strong id="attendanceWeighted">10.00 / 10</strong>
+            </div>
+          </section>
+
+          <!-- 2. Class Grades (10%) -->
+          <section class="card comp-card">
+            <div class="comp-header">
+              <div>
+                <span class="badge badge-classes">10%</span>
+                <h3>Оценки на парах</h3>
+              </div>
+              <span class="comp-score" id="classesAvgScore">0.00 / 10</span>
+            </div>
+            <p class="comp-desc">Среднее арифметическое всех оценок на парах (от 0 до 10 — сразу идёт в 10% зачётки).</p>
+
+            <form class="grade-input-row" id="classGradeForm">
+              <input
+                type="number"
+                id="classGradeInput"
+                min="0"
+                max="10"
+                step="0.1"
+                placeholder="Оценка (0–10)"
+                aria-label="Новая оценка на паре"
+                required
+              />
+              <button type="submit" class="btn btn-primary btn-sm">Добавить</button>
+            </form>
+
+            <div class="chips-container" id="classGradesList"></div>
+
+            <div class="comp-footer">
+              <span>Вклад в зачетку:</span>
+              <strong id="classesWeighted">0.00 / 10</strong>
+            </div>
+          </section>
+
+          <!-- 3. Modules (35%) -->
+          <section class="card comp-card">
+            <div class="comp-header">
+              <div>
+                <span class="badge badge-modules">35%</span>
+                <h3>Модули</h3>
+              </div>
+              <span class="comp-score" id="modulesAvgScore">0.00 / 100</span>
+            </div>
+            <p class="comp-desc">Среднее арифметическое всех оценок за модули (от 0 до 100).</p>
+
+            <form class="grade-input-row" id="moduleGradeForm">
+              <input
+                type="number"
+                id="moduleGradeInput"
+                min="0"
+                max="100"
+                step="0.1"
+                placeholder="Модуль (0–100)"
+                aria-label="Новая оценка за модуль"
+                required
+              />
+              <button type="submit" class="btn btn-primary btn-sm">Добавить</button>
+            </form>
+
+            <div class="chips-container" id="moduleGradesList"></div>
+
+            <div class="comp-footer">
+              <span>Вклад в зачетку:</span>
+              <strong id="modulesWeighted">0.00 / 35</strong>
+            </div>
+          </section>
+
+          <!-- 4. Exam (45%) -->
+          <section class="card comp-card">
+            <div class="comp-header">
+              <div>
+                <span class="badge badge-exam">45%</span>
+                <h3>Экзамен</h3>
+              </div>
+              <span class="comp-score" id="examRawScore">— / 100</span>
+            </div>
+            <p class="comp-desc">Итоговый экзаменационный балл (от 0 до 100). Оставьте пустым, если ещё не сдан.</p>
+
+            <div class="exam-input-wrap">
+              <input
+                type="number"
+                id="examInput"
+                min="0"
+                max="100"
+                step="0.1"
+                placeholder="Ещё не сдан"
+                aria-label="Балл за экзамен"
+              />
+              <button type="button" class="btn btn-ghost btn-sm" id="clearExamBtn">Очистить</button>
+            </div>
+            <input
+              type="range"
+              id="examSlider"
+              class="exam-slider"
+              min="0"
+              max="100"
+              step="1"
+              value="0"
+              aria-label="Ползунок балла за экзамен"
+            />
+
+            <div class="comp-footer">
+              <span>Вклад в зачетку:</span>
+              <strong id="examWeighted">0.00 / 45</strong>
+            </div>
+          </section>
+        </div>
+
+        <!-- Exam Target Planner -->
+        <section class="card planner-card">
+          <div class="planner-header">
+            <div>
+              <h3>Сколько нужно набрать на экзамене?</h3>
+              <p class="comp-desc">Расчёт на основе вашего текущего накопленного балла (<strong id="plannerPreExam">0.00</strong> из 55).</p>
+            </div>
+            <div class="custom-target-wrap">
+              <label for="customTargetInput">Своя цель:</label>
+              <input type="number" id="customTargetInput" min="0" max="100" step="1" value="80" />
+            </div>
+          </div>
+
+          <div class="targets-grid" id="targetsGrid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
