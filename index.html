@@ -24,7 +24,7 @@
         </div>
         <div>
           <h1>Калькулятор зачетки</h1>
-          <p class="subtitle">10% посещаемость · 10% пары · 35% модули · 45% экзамен</p>
+          <p class="subtitle" id="headerSubtitle">10% посещаемость · 10% оценки · 35% модули · 45% экзамен</p>
         </div>
       </div>
 
@@ -63,6 +63,16 @@
             autocomplete="off"
             required
           />
+          <div class="type-toggle" role="radiogroup" aria-label="Форма контроля">
+            <label class="type-option">
+              <input type="radio" name="newSubjectType" value="exam" checked />
+              <span>Экзамен</span>
+            </label>
+            <label class="type-option">
+              <input type="radio" name="newSubjectType" value="credit" />
+              <span>Зачет с оценкой</span>
+            </label>
+          </div>
           <div class="form-row">
             <button type="submit" class="btn btn-primary btn-sm">Создать</button>
             <button type="button" class="btn btn-ghost btn-sm" id="cancelAddSubject">Отмена</button>
@@ -88,6 +98,10 @@
               <span class="edit-hint">Нажмите, чтобы переименовать</span>
             </div>
             <div class="hero-controls">
+              <div class="segmented-control" role="group" aria-label="Тип предмета">
+                <button type="button" class="seg-btn active" id="typeBtnExam" data-type="exam">Экзамен</button>
+                <button type="button" class="seg-btn" id="typeBtnCredit" data-type="credit">Зачет с оценкой</button>
+              </div>
               <button type="button" class="btn btn-ghost btn-sm" id="resetSubjectBtn" title="Сбросить оценки по предмету">Сбросить</button>
               <button type="button" class="btn btn-danger-ghost btn-sm" id="deleteSubjectBtn" title="Удалить предмет">Удалить</button>
             </div>
@@ -106,17 +120,27 @@
             </div>
 
             <div class="score-stats">
-              <div class="stat-box">
+              <div class="stat-box" id="gradeVerdictBox">
+                <span class="stat-label">Оценка</span>
+                <span class="grade-verdict" id="gradeVerdictValue">Неудовлетворительно</span>
+                <span class="stat-sub">0–69 Неуд · 70–79 Удовл · 80–89 Хор · 90–100 Отл</span>
+              </div>
+              <div class="stat-box" id="preExamBox">
                 <span class="stat-label">Накоплено до экзамена</span>
                 <span class="stat-value" id="preExamScore">0.00 <small>/ 55</small></span>
                 <div class="mini-bar"><div class="mini-bar-fill" id="preExamBar"></div></div>
               </div>
-              <div class="stat-box">
+              <div class="stat-box" id="examContribBox">
                 <span class="stat-label">Вклад экзамена (45%)</span>
                 <span class="stat-value" id="examContribution">0.00 <small>/ 45</small></span>
                 <div class="mini-bar"><div class="mini-bar-fill accent" id="examContribBar"></div></div>
               </div>
-              <div class="stat-box">
+              <div class="stat-box hidden" id="creditModulesBox">
+                <span class="stat-label">Вклад модулей (80%)</span>
+                <span class="stat-value" id="creditModulesContribution">0.00 <small>/ 80</small></span>
+                <div class="mini-bar"><div class="mini-bar-fill" id="creditModulesBar"></div></div>
+              </div>
+              <div class="stat-box" id="maxPossibleBox">
                 <span class="stat-label">Максимум с экзаменом 100</span>
                 <span class="stat-value" id="maxPossibleScore">45.00 <small>/ 100</small></span>
               </div>
@@ -133,8 +157,8 @@
           <div class="breakdown-legend">
             <span><i class="dot dot-attendance"></i> Посещаемость: <strong id="legAttendance">0.00</strong>/10</span>
             <span><i class="dot dot-classes"></i> Оценки: <strong id="legClasses">0.00</strong>/10</span>
-            <span><i class="dot dot-modules"></i> Модули: <strong id="legModules">0.00</strong>/35</span>
-            <span><i class="dot dot-exam"></i> Экзамен: <strong id="legExam">0.00</strong>/45</span>
+            <span><i class="dot dot-modules"></i> Модули: <strong id="legModules">0.00</strong>/<span id="legModulesMax">35</span></span>
+            <span id="legExamWrap"><i class="dot dot-exam"></i> Экзамен: <strong id="legExam">0.00</strong>/45</span>
           </div>
         </section>
 
@@ -206,11 +230,11 @@
             </div>
           </section>
 
-          <!-- 3. Modules (35%) -->
+          <!-- 3. Modules (35% / 80%) -->
           <section class="card comp-card">
             <div class="comp-header">
               <div>
-                <span class="badge badge-modules">35%</span>
+                <span class="badge badge-modules" id="modulesWeightBadge">35%</span>
                 <h3>Модули</h3>
               </div>
               <span class="comp-score" id="modulesAvgScore">0.00 / 100</span>
@@ -240,7 +264,7 @@
           </section>
 
           <!-- 4. Exam (45%) -->
-          <section class="card comp-card">
+          <section class="card comp-card" id="examCard">
             <div class="comp-header">
               <div>
                 <span class="badge badge-exam">45%</span>
@@ -281,7 +305,7 @@
         </div>
 
         <!-- Exam Target Planner -->
-        <section class="card planner-card">
+        <section class="card planner-card" id="plannerCard">
           <div class="planner-header">
             <div>
               <h3>Сколько нужно набрать на экзамене?</h3>

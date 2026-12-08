@@ -6,16 +6,29 @@
   const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
   const fmt = (num) => round2(num).toFixed(2);
 
-  function createSubject(name = "Новый предмет") {
+  function createSubject(name = "Новый предмет", type = "exam") {
     return {
       id: "subj_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
       name: name.trim() || "Новый предмет",
+      type: type === "credit" ? "credit" : "exam",
       missed: 0,
       late: 0,
       classGrades: [],
       moduleGrades: [],
       exam: null,
     };
+  }
+
+  function getSubjectType(subj) {
+    return subj.type === "credit" ? "credit" : "exam";
+  }
+
+  function getGradeVerdict(total) {
+    const score = round2(total);
+    if (score >= 90) return { label: "Отлично", cls: "grade-excellent" };
+    if (score >= 80) return { label: "Хорошо", cls: "grade-good" };
+    if (score >= 70) return { label: "Удовлетворительно", cls: "grade-satisfactory" };
+    return { label: "Неудовлетворительно", cls: "grade-fail" };
   }
 
   function loadState() {
@@ -65,6 +78,10 @@
   }
 
   function calcScores(subj) {
+    const type = getSubjectType(subj);
+    const isCredit = type === "credit";
+    const moduleMaxWeight = isCredit ? 80 : 35;
+
     const missed = Math.max(0, Math.floor(Number(subj.missed) || 0));
     const late = Math.max(0, Math.floor(Number(subj.late) || 0));
     const attendanceRaw = Math.max(0, 100 - missed * 10 - late * 5);
@@ -82,18 +99,21 @@
       moduleGrades.length > 0
         ? moduleGrades.reduce((sum, g) => sum + g, 0) / moduleGrades.length
         : 0;
-    const modulesWeighted = modulesAvg * 0.35;
+    const modulesWeighted = modulesAvg * (moduleMaxWeight / 100);
 
-    const examRaw = subj.exam !== null && subj.exam !== "" && Number.isFinite(Number(subj.exam))
+    const examRaw = !isCredit && subj.exam !== null && subj.exam !== "" && Number.isFinite(Number(subj.exam))
       ? clamp(Number(subj.exam), 0, 100)
       : null;
-    const examWeighted = (examRaw ?? 0) * 0.45;
+    const examWeighted = isCredit ? 0 : (examRaw ?? 0) * 0.45;
 
     const preExam = attendanceWeighted + classesWeighted + modulesWeighted;
     const total = preExam + examWeighted;
-    const maxPossible = preExam + 45;
+    const maxPossible = isCredit ? preExam : preExam + 45;
 
     return {
+      type,
+      isCredit,
+      moduleMaxWeight,
       missed,
       late,
       attendanceRaw,
@@ -107,11 +127,13 @@
       preExam,
       total,
       maxPossible,
+      verdict: getGradeVerdict(total),
     };
   }
 
   // DOM Elements
   const els = {
+    headerSubtitle: document.getElementById("headerSubtitle"),
     themeToggle: document.getElementById("themeToggle"),
     overallAverage: document.getElementById("overallAverage"),
     addSubjectBtn: document.getElementById("addSubjectBtn"),
@@ -121,15 +143,24 @@
     subjectList: document.getElementById("subjectList"),
 
     subjectNameInput: document.getElementById("subjectNameInput"),
+    typeBtnExam: document.getElementById("typeBtnExam"),
+    typeBtnCredit: document.getElementById("typeBtnCredit"),
     resetSubjectBtn: document.getElementById("resetSubjectBtn"),
     deleteSubjectBtn: document.getElementById("deleteSubjectBtn"),
 
     totalScoreRing: document.getElementById("totalScoreRing"),
     totalScoreValue: document.getElementById("totalScoreValue"),
+    gradeVerdictValue: document.getElementById("gradeVerdictValue"),
+    preExamBox: document.getElementById("preExamBox"),
     preExamScore: document.getElementById("preExamScore"),
     preExamBar: document.getElementById("preExamBar"),
+    examContribBox: document.getElementById("examContribBox"),
     examContribution: document.getElementById("examContribution"),
     examContribBar: document.getElementById("examContribBar"),
+    creditModulesBox: document.getElementById("creditModulesBox"),
+    creditModulesContribution: document.getElementById("creditModulesContribution"),
+    creditModulesBar: document.getElementById("creditModulesBar"),
+    maxPossibleBox: document.getElementById("maxPossibleBox"),
     maxPossibleScore: document.getElementById("maxPossibleScore"),
 
     segAttendance: document.getElementById("segAttendance"),
@@ -139,6 +170,8 @@
     legAttendance: document.getElementById("legAttendance"),
     legClasses: document.getElementById("legClasses"),
     legModules: document.getElementById("legModules"),
+    legModulesMax: document.getElementById("legModulesMax"),
+    legExamWrap: document.getElementById("legExamWrap"),
     legExam: document.getElementById("legExam"),
 
     attendanceRawScore: document.getElementById("attendanceRawScore"),
@@ -156,18 +189,21 @@
     classGradesList: document.getElementById("classGradesList"),
     classesWeighted: document.getElementById("classesWeighted"),
 
+    modulesWeightBadge: document.getElementById("modulesWeightBadge"),
     modulesAvgScore: document.getElementById("modulesAvgScore"),
     moduleGradeForm: document.getElementById("moduleGradeForm"),
     moduleGradeInput: document.getElementById("moduleGradeInput"),
     moduleGradesList: document.getElementById("moduleGradesList"),
     modulesWeighted: document.getElementById("modulesWeighted"),
 
+    examCard: document.getElementById("examCard"),
     examRawScore: document.getElementById("examRawScore"),
     examInput: document.getElementById("examInput"),
     clearExamBtn: document.getElementById("clearExamBtn"),
     examSlider: document.getElementById("examSlider"),
     examWeighted: document.getElementById("examWeighted"),
 
+    plannerCard: document.getElementById("plannerCard"),
     plannerPreExam: document.getElementById("plannerPreExam"),
     customTargetInput: document.getElementById("customTargetInput"),
     targetsGrid: document.getElementById("targetsGrid"),
@@ -190,15 +226,25 @@
       btn.type = "button";
       btn.className = "subject-item" + (subj.id === state.activeId ? " active" : "");
 
+      const mainWrap = document.createElement("div");
+      mainWrap.className = "subject-item-main";
+
       const nameSpan = document.createElement("span");
       nameSpan.className = "subject-item-name";
       nameSpan.textContent = subj.name;
+
+      const typeSpan = document.createElement("span");
+      typeSpan.className = "subject-type-tag";
+      typeSpan.textContent = scores.isCredit ? "Зачет с оценкой" : "Экзамен";
+
+      mainWrap.appendChild(nameSpan);
+      mainWrap.appendChild(typeSpan);
 
       const scoreSpan = document.createElement("span");
       scoreSpan.className = "subject-item-score";
       scoreSpan.textContent = fmt(scores.total);
 
-      btn.appendChild(nameSpan);
+      btn.appendChild(mainWrap);
       btn.appendChild(scoreSpan);
       btn.addEventListener("click", () => {
         state.activeId = subj.id;
@@ -293,17 +339,38 @@
     const s = calcScores(subj);
 
     els.subjectNameInput.value = subj.name;
+    els.headerSubtitle.textContent = s.isCredit
+      ? "Зачет с оценкой: 10% посещаемость · 10% оценки · 80% модули"
+      : "Экзамен: 10% посещаемость · 10% оценки · 35% модули · 45% экзамен";
+
+    els.typeBtnExam.classList.toggle("active", !s.isCredit);
+    els.typeBtnCredit.classList.toggle("active", s.isCredit);
 
     // Ring & Hero
     els.totalScoreValue.textContent = fmt(s.total);
     const offset = RING_CIRCUMFERENCE * (1 - clamp(s.total, 0, 100) / 100);
     els.totalScoreRing.style.strokeDashoffset = String(offset);
 
+    els.gradeVerdictValue.textContent = s.verdict.label;
+    els.gradeVerdictValue.className = `grade-verdict ${s.verdict.cls}`;
+
+    els.preExamBox.classList.toggle("hidden", s.isCredit);
+    els.examContribBox.classList.toggle("hidden", s.isCredit);
+    els.maxPossibleBox.classList.toggle("hidden", s.isCredit);
+    els.creditModulesBox.classList.toggle("hidden", !s.isCredit);
+    els.examCard.classList.toggle("hidden", s.isCredit);
+    els.plannerCard.classList.toggle("hidden", s.isCredit);
+    els.segExam.classList.toggle("hidden", s.isCredit);
+    els.legExamWrap.classList.toggle("hidden", s.isCredit);
+
     els.preExamScore.innerHTML = `${fmt(s.preExam)} <small>/ 55</small>`;
     els.preExamBar.style.width = `${clamp((s.preExam / 55) * 100, 0, 100)}%`;
 
     els.examContribution.innerHTML = `${fmt(s.examWeighted)} <small>/ 45</small>`;
     els.examContribBar.style.width = `${clamp((s.examWeighted / 45) * 100, 0, 100)}%`;
+
+    els.creditModulesContribution.innerHTML = `${fmt(s.modulesWeighted)} <small>/ 80</small>`;
+    els.creditModulesBar.style.width = `${clamp((s.modulesWeighted / 80) * 100, 0, 100)}%`;
 
     els.maxPossibleScore.innerHTML = `${fmt(s.maxPossible)} <small>/ 100</small>`;
 
@@ -316,6 +383,7 @@
     els.legAttendance.textContent = fmt(s.attendanceWeighted);
     els.legClasses.textContent = fmt(s.classesWeighted);
     els.legModules.textContent = fmt(s.modulesWeighted);
+    els.legModulesMax.textContent = String(s.moduleMaxWeight);
     els.legExam.textContent = fmt(s.examWeighted);
 
     // 1. Attendance
@@ -334,8 +402,9 @@
     });
 
     // 3. Modules
+    els.modulesWeightBadge.textContent = `${s.moduleMaxWeight}%`;
     els.modulesAvgScore.textContent = `${fmt(s.modulesAvg)} / 100`;
-    els.modulesWeighted.textContent = `${fmt(s.modulesWeighted)} / 35`;
+    els.modulesWeighted.textContent = `${fmt(s.modulesWeighted)} / ${s.moduleMaxWeight}`;
     renderChips(els.moduleGradesList, subj.moduleGrades, (idx) => {
       subj.moduleGrades.splice(idx, 1);
       saveState();
@@ -343,17 +412,19 @@
     });
 
     // 4. Exam
-    els.examRawScore.textContent = s.examRaw !== null ? `${round2(s.examRaw)} / 100` : "— / 100";
-    if (document.activeElement !== els.examInput) {
-      els.examInput.value = s.examRaw !== null ? String(s.examRaw) : "";
-    }
-    els.examSlider.value = s.examRaw !== null ? String(Math.round(s.examRaw)) : "0";
-    els.examWeighted.textContent = `${fmt(s.examWeighted)} / 45`;
+    if (!s.isCredit) {
+      els.examRawScore.textContent = s.examRaw !== null ? `${round2(s.examRaw)} / 100` : "— / 100";
+      if (document.activeElement !== els.examInput) {
+        els.examInput.value = s.examRaw !== null ? String(s.examRaw) : "";
+      }
+      els.examSlider.value = s.examRaw !== null ? String(Math.round(s.examRaw)) : "0";
+      els.examWeighted.textContent = `${fmt(s.examWeighted)} / 45`;
 
-    // Planner
-    els.plannerPreExam.textContent = fmt(s.preExam);
-    els.customTargetInput.value = String(state.customTarget);
-    renderTargets(s.preExam);
+      // Planner
+      els.plannerPreExam.textContent = fmt(s.preExam);
+      els.customTargetInput.value = String(state.customTarget);
+      renderTargets(s.preExam);
+    }
   }
 
   function render() {
@@ -372,6 +443,8 @@
   els.addSubjectBtn.addEventListener("click", () => {
     els.addSubjectForm.classList.remove("hidden");
     els.newSubjectName.value = "";
+    const defaultRadio = els.addSubjectForm.querySelector('input[name="newSubjectType"][value="exam"]');
+    if (defaultRadio) defaultRadio.checked = true;
     els.newSubjectName.focus();
   });
 
@@ -383,13 +456,24 @@
     e.preventDefault();
     const name = els.newSubjectName.value.trim();
     if (!name) return;
-    const subj = createSubject(name);
+    const selectedType = els.addSubjectForm.querySelector('input[name="newSubjectType"]:checked')?.value || "exam";
+    const subj = createSubject(name, selectedType);
     state.subjects.push(subj);
     state.activeId = subj.id;
     els.addSubjectForm.classList.add("hidden");
     saveState();
     render();
   });
+
+  function setActiveSubjectType(type) {
+    const subj = getActiveSubject();
+    subj.type = type === "credit" ? "credit" : "exam";
+    saveState();
+    render();
+  }
+
+  els.typeBtnExam.addEventListener("click", () => setActiveSubjectType("exam"));
+  els.typeBtnCredit.addEventListener("click", () => setActiveSubjectType("credit"));
 
   els.subjectNameInput.addEventListener("input", () => {
     const subj = getActiveSubject();
@@ -422,6 +506,7 @@
     if (state.subjects.length <= 1) {
       const subj = getActiveSubject();
       subj.name = "Новый предмет";
+      subj.type = "exam";
       subj.missed = 0;
       subj.late = 0;
       subj.classGrades = [];
