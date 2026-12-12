@@ -3,24 +3,63 @@
   const RING_CIRCUMFERENCE = 2 * Math.PI * 52; // 326.7256...
 
   const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
-  const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+  const round2 = (num) => Math.round((num + 1e-9) * 100) / 100;
   const fmt = (num) => round2(num).toFixed(2);
 
   function createSubject(name = "Новый предмет", type = "exam") {
+    const cleanName = name.trim() || "Новый предмет";
     return {
       id: "subj_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6),
-      name: name.trim() || "Новый предмет",
+      name: cleanName,
       type: type === "credit" ? "credit" : "exam",
+      modulesMode: /биолог/i.test(cleanName) ? "biology" : "standard",
       missed: 0,
       late: 0,
       classGrades: [],
       moduleGrades: [],
+      bioModuleCount: 3,
+      bioTheories: [null, null, null],
+      bioPractice: [],
       exam: null,
     };
   }
 
   function getSubjectType(subj) {
     return subj.type === "credit" ? "credit" : "exam";
+  }
+
+  function getModulesMode(subj) {
+    return subj.modulesMode === "biology" ? "biology" : "standard";
+  }
+
+  function ensureBioTheories(subj) {
+    const count = clamp(Math.floor(Number(subj.bioModuleCount) || 3), 1, 12);
+    subj.bioModuleCount = count;
+    if (!Array.isArray(subj.bioTheories)) {
+      subj.bioTheories = [
+        parseOptionalScore(subj.bioTheory1),
+        parseOptionalScore(subj.bioTheory2),
+        parseOptionalScore(subj.bioTheory3),
+      ];
+    }
+    while (subj.bioTheories.length < count) {
+      subj.bioTheories.push(null);
+    }
+    return subj.bioTheories.slice(0, count).map((v) => parseOptionalScore(v));
+  }
+
+  function pluralize(n, one, few, many) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return one;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+    return many;
+  }
+
+  function parseOptionalScore(val, max = 100) {
+    if (val === null || val === undefined || val === "") return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? clamp(num, 0, max) : null;
   }
 
   function getGradeVerdict(total) {
@@ -80,39 +119,50 @@
   function calcScores(subj) {
     const type = getSubjectType(subj);
     const isCredit = type === "credit";
+    const modulesMode = getModulesMode(subj);
     const moduleMaxWeight = isCredit ? 80 : 35;
 
     const missed = Math.max(0, Math.floor(Number(subj.missed) || 0));
     const late = Math.max(0, Math.floor(Number(subj.late) || 0));
     const attendanceRaw = Math.max(0, 100 - missed * 10 - late * 5);
-    const attendanceWeighted = attendanceRaw * 0.1;
+    const attendanceWeighted = round2(attendanceRaw * 0.1);
 
     const classGrades = Array.isArray(subj.classGrades) ? subj.classGrades : [];
     const classesAvg =
       classGrades.length > 0
         ? classGrades.reduce((sum, g) => sum + clamp(Number(g) || 0, 0, 10), 0) / classGrades.length
         : 0;
-    const classesWeighted = classesAvg;
+    const classesWeighted = round2(classesAvg);
 
     const moduleGrades = Array.isArray(subj.moduleGrades) ? subj.moduleGrades : [];
-    const modulesAvg =
-      moduleGrades.length > 0
-        ? moduleGrades.reduce((sum, g) => sum + g, 0) / moduleGrades.length
+    const bioPractice = Array.isArray(subj.bioPractice) ? subj.bioPractice : [];
+    const bioPracticeAvg =
+      bioPractice.length > 0
+        ? bioPractice.reduce((sum, g) => sum + clamp(Number(g) || 0, 0, 100), 0) / bioPractice.length
         : 0;
-    const modulesWeighted = modulesAvg * (moduleMaxWeight / 100);
+    const bioTheories = ensureBioTheories(subj);
+    const bioModuleCount = bioTheories.length;
+    const bioTheoriesSum = bioTheories.reduce((sum, v) => sum + (v ?? 0), 0);
 
-    const examRaw = !isCredit && subj.exam !== null && subj.exam !== "" && Number.isFinite(Number(subj.exam))
-      ? clamp(Number(subj.exam), 0, 100)
-      : null;
-    const examWeighted = isCredit ? 0 : (examRaw ?? 0) * 0.45;
+    const modulesAvg =
+      modulesMode === "biology"
+        ? (bioTheoriesSum + bioPracticeAvg) / (bioModuleCount + 1)
+        : moduleGrades.length > 0
+          ? moduleGrades.reduce((sum, g) => sum + clamp(Number(g) || 0, 0, 100), 0) / moduleGrades.length
+          : 0;
+    const modulesWeighted = round2(modulesAvg * (moduleMaxWeight / 100));
 
-    const preExam = attendanceWeighted + classesWeighted + modulesWeighted;
-    const total = preExam + examWeighted;
-    const maxPossible = isCredit ? preExam : preExam + 45;
+    const examRaw = !isCredit ? parseOptionalScore(subj.exam) : null;
+    const examWeighted = isCredit ? 0 : round2((examRaw ?? 0) * 0.45);
+
+    const preExam = round2(attendanceWeighted + classesWeighted + modulesWeighted);
+    const total = round2(preExam + examWeighted);
+    const maxPossible = isCredit ? preExam : round2(preExam + 45);
 
     return {
       type,
       isCredit,
+      modulesMode,
       moduleMaxWeight,
       missed,
       late,
@@ -122,6 +172,10 @@
       classesWeighted,
       modulesAvg,
       modulesWeighted,
+      bioModuleCount,
+      bioTheories,
+      bioPractice,
+      bioPracticeAvg,
       examRaw,
       examWeighted,
       preExam,
@@ -191,9 +245,22 @@
 
     modulesWeightBadge: document.getElementById("modulesWeightBadge"),
     modulesAvgScore: document.getElementById("modulesAvgScore"),
+    modulesModeStandardBtn: document.getElementById("modulesModeStandardBtn"),
+    modulesModeBioBtn: document.getElementById("modulesModeBioBtn"),
+    modulesDesc: document.getElementById("modulesDesc"),
+    modulesStandardPane: document.getElementById("modulesStandardPane"),
     moduleGradeForm: document.getElementById("moduleGradeForm"),
     moduleGradeInput: document.getElementById("moduleGradeInput"),
     moduleGradesList: document.getElementById("moduleGradesList"),
+    modulesBiologyPane: document.getElementById("modulesBiologyPane"),
+    bioCountMinus: document.getElementById("bioCountMinus"),
+    bioCountInput: document.getElementById("bioCountInput"),
+    bioCountPlus: document.getElementById("bioCountPlus"),
+    bioTheoryGrid: document.getElementById("bioTheoryGrid"),
+    bioPracticeAvg: document.getElementById("bioPracticeAvg"),
+    bioPracticeForm: document.getElementById("bioPracticeForm"),
+    bioPracticeInput: document.getElementById("bioPracticeInput"),
+    bioPracticeList: document.getElementById("bioPracticeList"),
     modulesWeighted: document.getElementById("modulesWeighted"),
 
     examCard: document.getElementById("examCard"),
@@ -402,14 +469,40 @@
     });
 
     // 3. Modules
+    const isBio = s.modulesMode === "biology";
     els.modulesWeightBadge.textContent = `${s.moduleMaxWeight}%`;
     els.modulesAvgScore.textContent = `${fmt(s.modulesAvg)} / 100`;
     els.modulesWeighted.textContent = `${fmt(s.modulesWeighted)} / ${s.moduleMaxWeight}`;
-    renderChips(els.moduleGradesList, subj.moduleGrades, (idx) => {
-      subj.moduleGrades.splice(idx, 1);
-      saveState();
-      render();
-    });
+    els.modulesModeStandardBtn.classList.toggle("active", !isBio);
+    els.modulesModeBioBtn.classList.toggle("active", isBio);
+    if (isBio) {
+      const totalParts = s.bioModuleCount + 1;
+      const partsWord = pluralize(totalParts, "оценка", "оценки", "оценок");
+      const modWord = pluralize(s.bioModuleCount, "модуль", "модуля", "модулей");
+      els.modulesDesc.textContent = `${totalParts} ${partsWord} (0–100): теория за ${s.bioModuleCount} ${modWord} и средняя за практику всех модулей.`;
+    } else {
+      els.modulesDesc.textContent = "Среднее арифметическое всех оценок за модули (от 0 до 100).";
+    }
+    els.modulesStandardPane.classList.toggle("hidden", isBio);
+    els.modulesBiologyPane.classList.toggle("hidden", !isBio);
+
+    if (isBio) {
+      els.bioCountInput.value = String(s.bioModuleCount);
+      renderBioTheoryInputs(subj, s.bioTheories);
+      els.bioPracticeAvg.textContent = fmt(s.bioPracticeAvg);
+      if (!Array.isArray(subj.bioPractice)) subj.bioPractice = [];
+      renderChips(els.bioPracticeList, subj.bioPractice, (idx) => {
+        subj.bioPractice.splice(idx, 1);
+        saveState();
+        render();
+      });
+    } else {
+      renderChips(els.moduleGradesList, subj.moduleGrades, (idx) => {
+        subj.moduleGrades.splice(idx, 1);
+        saveState();
+        render();
+      });
+    }
 
     // 4. Exam
     if (!s.isCredit) {
@@ -497,6 +590,9 @@
     subj.late = 0;
     subj.classGrades = [];
     subj.moduleGrades = [];
+    const count = clamp(Math.floor(Number(subj.bioModuleCount) || 3), 1, 12);
+    subj.bioTheories = Array(count).fill(null);
+    subj.bioPractice = [];
     subj.exam = null;
     saveState();
     render();
@@ -507,10 +603,14 @@
       const subj = getActiveSubject();
       subj.name = "Новый предмет";
       subj.type = "exam";
+      subj.modulesMode = "standard";
       subj.missed = 0;
       subj.late = 0;
       subj.classGrades = [];
       subj.moduleGrades = [];
+      subj.bioModuleCount = 3;
+      subj.bioTheories = [null, null, null];
+      subj.bioPractice = [];
       subj.exam = null;
       saveState();
       render();
@@ -564,6 +664,16 @@
   });
 
   // Module grades
+  function setModulesMode(mode) {
+    const subj = getActiveSubject();
+    subj.modulesMode = mode === "biology" ? "biology" : "standard";
+    saveState();
+    render();
+  }
+
+  els.modulesModeStandardBtn.addEventListener("click", () => setModulesMode("standard"));
+  els.modulesModeBioBtn.addEventListener("click", () => setModulesMode("biology"));
+
   els.moduleGradeForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const val = parseFloat(els.moduleGradeInput.value);
@@ -572,6 +682,96 @@
     subj.moduleGrades.push(round2(clamp(val, 0, 100)));
     els.moduleGradeInput.value = "";
     els.moduleGradeInput.focus();
+    saveState();
+    render();
+  });
+
+  function renderBioTheoryInputs(subj, theories) {
+    const count = theories.length;
+    const existingInputs = els.bioTheoryGrid.querySelectorAll("input[data-bio-idx]");
+
+    if (existingInputs.length !== count) {
+      els.bioTheoryGrid.innerHTML = "";
+      for (let i = 0; i < count; i++) {
+        const label = document.createElement("label");
+        label.className = "bio-field";
+        label.title = `${i + 1} модуль (теория)`;
+
+        const span = document.createElement("span");
+        span.textContent = `Теория ${i + 1}`;
+
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = "100";
+        input.step = "0.1";
+        input.placeholder = "0–100";
+        input.dataset.bioIdx = String(i);
+        input.setAttribute("aria-label", `${i + 1} модуль (теория)`);
+        input.value = theories[i] !== null ? String(theories[i]) : "";
+
+        input.addEventListener("input", () => {
+          const active = getActiveSubject();
+          ensureBioTheories(active);
+          const raw = input.value.trim();
+          if (raw === "") {
+            active.bioTheories[i] = null;
+          } else {
+            const val = parseFloat(raw);
+            active.bioTheories[i] = Number.isFinite(val) ? round2(clamp(val, 0, 100)) : null;
+          }
+          saveState();
+          render();
+        });
+
+        label.appendChild(span);
+        label.appendChild(input);
+        els.bioTheoryGrid.appendChild(label);
+      }
+    } else {
+      existingInputs.forEach((input, i) => {
+        if (document.activeElement !== input) {
+          input.value = theories[i] !== null ? String(theories[i]) : "";
+        }
+      });
+    }
+  }
+
+  function setBioModuleCount(newCount) {
+    const subj = getActiveSubject();
+    const count = clamp(Math.floor(newCount), 1, 12);
+    subj.bioModuleCount = count;
+    ensureBioTheories(subj);
+    saveState();
+    render();
+  }
+
+  els.bioCountMinus.addEventListener("click", () => {
+    const subj = getActiveSubject();
+    setBioModuleCount((subj.bioModuleCount || 3) - 1);
+  });
+
+  els.bioCountPlus.addEventListener("click", () => {
+    const subj = getActiveSubject();
+    setBioModuleCount((subj.bioModuleCount || 3) + 1);
+  });
+
+  els.bioCountInput.addEventListener("input", () => {
+    const val = parseInt(els.bioCountInput.value, 10);
+    if (Number.isFinite(val)) {
+      setBioModuleCount(val);
+    }
+  });
+
+  els.bioPracticeForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = parseFloat(els.bioPracticeInput.value);
+    if (!Number.isFinite(val)) return;
+    const subj = getActiveSubject();
+    if (!Array.isArray(subj.bioPractice)) subj.bioPractice = [];
+    subj.bioPractice.push(round2(clamp(val, 0, 100)));
+    els.bioPracticeInput.value = "";
+    els.bioPracticeInput.focus();
     saveState();
     render();
   });

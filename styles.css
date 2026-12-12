@@ -701,6 +701,81 @@ input[type="number"]:focus {
   color: var(--text-muted);
 }
 
+.modules-mode-switch {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.modules-pane,
+.bio-modules-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bio-theory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.bio-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.bio-field span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bio-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+}
+
+.bio-practice-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+
+.bio-practice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.bio-practice-header strong {
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .bio-theory-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Stepper */
 .stepper-row {
   display: flex;

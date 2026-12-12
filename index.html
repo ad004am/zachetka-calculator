@@ -239,23 +239,65 @@
               </div>
               <span class="comp-score" id="modulesAvgScore">0.00 / 100</span>
             </div>
-            <p class="comp-desc">Среднее арифметическое всех оценок за модули (от 0 до 100).</p>
 
-            <form class="grade-input-row" id="moduleGradeForm">
-              <input
-                type="number"
-                id="moduleGradeInput"
-                min="0"
-                max="100"
-                step="0.1"
-                placeholder="Модуль (0–100)"
-                aria-label="Новая оценка за модуль"
-                required
-              />
-              <button type="submit" class="btn btn-primary btn-sm">Добавить</button>
-            </form>
+            <div class="segmented-control modules-mode-switch" role="group" aria-label="Режим расчёта модулей">
+              <button type="button" class="seg-btn active" id="modulesModeStandardBtn">Обычные</button>
+              <button type="button" class="seg-btn" id="modulesModeBioBtn">Теория + практика</button>
+            </div>
 
-            <div class="chips-container" id="moduleGradesList"></div>
+            <p class="comp-desc" id="modulesDesc">Среднее арифметическое всех оценок за модули (от 0 до 100).</p>
+
+            <div id="modulesStandardPane" class="modules-pane">
+              <form class="grade-input-row" id="moduleGradeForm">
+                <input
+                  type="number"
+                  id="moduleGradeInput"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  placeholder="Модуль (0–100)"
+                  aria-label="Новая оценка за модуль"
+                  required
+                />
+                <button type="submit" class="btn btn-primary btn-sm">Добавить</button>
+              </form>
+
+              <div class="chips-container" id="moduleGradesList"></div>
+            </div>
+
+            <div id="modulesBiologyPane" class="bio-modules-pane hidden">
+              <div class="stepper-row">
+                <span class="stepper-label">Количество модулей:</span>
+                <div class="stepper">
+                  <button type="button" class="stepper-btn" id="bioCountMinus" aria-label="Уменьшить количество модулей">−</button>
+                  <input type="number" id="bioCountInput" min="1" max="12" step="1" value="3" aria-label="Количество модулей" />
+                  <button type="button" class="stepper-btn" id="bioCountPlus" aria-label="Увеличить количество модулей">+</button>
+                </div>
+              </div>
+
+              <div class="bio-theory-grid" id="bioTheoryGrid"></div>
+
+              <div class="bio-practice-block">
+                <div class="bio-practice-header">
+                  <span>Практика (средняя):</span>
+                  <strong><span id="bioPracticeAvg">0.00</span> / 100</strong>
+                </div>
+                <form class="grade-input-row" id="bioPracticeForm">
+                  <input
+                    type="number"
+                    id="bioPracticeInput"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    placeholder="Практика (0–100)"
+                    aria-label="Новая оценка за практику"
+                    required
+                  />
+                  <button type="submit" class="btn btn-primary btn-sm">Добавить</button>
+                </form>
+                <div class="chips-container" id="bioPracticeList"></div>
+              </div>
+            </div>
 
             <div class="comp-footer">
               <span>Вклад в зачетку:</span>
